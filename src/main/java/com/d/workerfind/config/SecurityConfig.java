@@ -70,6 +70,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/recruiter/**").hasRole("RECRUITER")
                         .requestMatchers("/api/candidate/**").hasRole("CANDIDATE")
 
+
                         .anyRequest().authenticated()
                 )
 

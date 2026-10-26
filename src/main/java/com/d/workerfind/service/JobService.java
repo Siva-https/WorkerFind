@@ -246,4 +246,75 @@ public class JobService {
 
         return value.trim();
     }
+
+    @Transactional
+    public Job closeJob(Long jobId, String recruiterEmail) {
+
+        Job job = jobRepository
+                .findByIdAndRecruiter_Email(jobId, recruiterEmail)
+                .orElseThrow(() ->
+                        new java.util.NoSuchElementException(
+                                "Job not found for this recruiter"));
+
+        if (!"PUBLISHED".equals(job.getStatus())) {
+            throw new IllegalStateException(
+                    "Only published jobs can be closed");
+        }
+
+        job.setStatus("CLOSED");
+
+        return jobRepository.save(job);
+    }
+
+    @Transactional
+    public Job archiveJob(Long jobId, String recruiterEmail) {
+        Job job = jobRepository
+                .findByIdAndRecruiter_Email(jobId, recruiterEmail)
+                .orElseThrow(() ->
+                        new java.util.NoSuchElementException(
+                                "Job not found for this recruiter"));
+
+        if (!"CLOSED".equals(job.getStatus())) {
+            throw new IllegalStateException(
+                    "Only closed jobs can be archived");
+        }
+
+        job.setStatus("ARCHIVED");
+        return jobRepository.save(job);
+    }
+
+    public List<Job> searchPublishedJobs(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            return getPublishedJobs();
+        }
+
+        return jobRepository
+                .findByStatusAndTitleContainingIgnoreCaseOrderByCreatedAtDesc(
+                        "PUBLISHED",
+                        keyword.trim()
+                );
+    }
+
+    @Transactional(readOnly = true)
+    public List<Job> filterPublishedJobs(
+            String location,
+            String employmentType,
+            String workplaceType,
+            BigDecimal minSalary,
+            BigDecimal maxSalary) {
+
+        return jobRepository.filterPublishedJobs(
+                location == null || location.isBlank()
+                        ? null : location.trim(),
+                employmentType == null || employmentType.isBlank()
+                        ? null : employmentType.trim().toUpperCase(),
+                workplaceType == null || workplaceType.isBlank()
+                        ? null : workplaceType.trim().toUpperCase(),
+                minSalary,
+                maxSalary
+        );
+    }
+
+
+
 }
