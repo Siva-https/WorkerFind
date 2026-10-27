@@ -14,6 +14,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.NoSuchElementException;
 
 @Service
 public class ApplicationService {
@@ -109,6 +110,38 @@ public class ApplicationService {
                         recruiterEmail
                 );
     }
+
+    @Transactional
+    public Application updateApplicationStatus(
+            Long applicationId,
+            String recruiterEmail,
+            String newStatus) {
+
+        Application application = applicationRepository
+                .findByIdWithJobAndCandidate(applicationId)
+                .orElseThrow(() -> new NoSuchElementException("Application not found"));
+
+        // Ensure the application belongs to a job owned by this recruiter.
+        if (!application.getJob().getRecruiter().getEmail()
+                .equals(recruiterEmail)) {
+            throw new org.springframework.security.access.AccessDeniedException(
+                    "You cannot update applications for another recruiter's job");
+        }
+
+        String currentStatus = application.getStatus();
+
+        if (!"APPLIED".equals(currentStatus)
+                && !"UNDER_REVIEW".equals(currentStatus)
+                && !"SHORTLISTED".equals(currentStatus)) {
+            throw new IllegalStateException(
+                    "This application can no longer be updated");
+        }
+
+        application.setStatus(newStatus);
+        return applicationRepository.save(application);
+    }
+
+
 
 
 }

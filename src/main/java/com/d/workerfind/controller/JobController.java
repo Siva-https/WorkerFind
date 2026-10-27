@@ -1,10 +1,8 @@
 
 package com.d.workerfind.controller;
 
-import com.d.workerfind.dto.ApplicationResponse;
-import com.d.workerfind.dto.CreateJobRequest;
-import com.d.workerfind.dto.JobResponse;
-import com.d.workerfind.dto.UpdateJobRequest;
+import com.d.workerfind.dto.*;
+import com.d.workerfind.entity.Application;
 import com.d.workerfind.entity.Job;
 import com.d.workerfind.service.JobService;
 import com.d.workerfind.service.ApplicationService;
@@ -21,9 +19,11 @@ import java.util.List;
 public class JobController {
 
     private final JobService jobService;
+    private final ApplicationService applicationService;
 
-    public JobController(JobService jobService) {
+    public JobController(JobService jobService,ApplicationService applicationService) {
         this.jobService = jobService;
+        this.applicationService = applicationService;
     }
 
     @PostMapping
@@ -107,6 +107,22 @@ public class JobController {
                 .map(ApplicationResponse::from)
                 .toList();
     }
+
+    @PatchMapping("/applications/{applicationId}/status")
+    public ApplicationResponse updateApplicationStatus(
+            @PathVariable Long applicationId,
+            @Valid @RequestBody UpdateApplicationStatusRequest request,
+            Authentication authentication) {
+
+        Application application = applicationService.updateApplicationStatus(
+                applicationId,
+                authentication.getName(),
+                request.getStatus()
+        );
+
+        return ApplicationResponse.from(application);
+    }
+
 
 
 
