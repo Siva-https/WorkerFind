@@ -16,6 +16,8 @@ public interface JobRepository extends JpaRepository<Job, Long> {
 
     Optional<Job> findByIdAndRecruiter_Email(Long id, String email);
 
+    List<Job> findByRecruiter_EmailOrderByCreatedAtDesc(String email);
+
     Optional<Job> findByIdAndStatus(Long id, String status);
 
 

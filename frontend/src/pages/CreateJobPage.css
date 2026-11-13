@@ -1,0 +1,146 @@
+
+/* Create Job Page */
+
+.create-job-page {
+    max-width: 850px;
+    margin: 40px auto;
+    padding: 36px;
+    background: #ffffff;
+    border: 1px solid #e2e8f0;
+    border-radius: 14px;
+    box-shadow: 0 4px 18px rgba(15, 23, 42, 0.05);
+    color: #1e293b;
+}
+
+.create-job-page > button {
+    margin-bottom: 24px;
+    padding: 9px 15px;
+    background: #ffffff;
+    color: #2563eb;
+    border: 1px solid #cbd5e1;
+    border-radius: 7px;
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.create-job-page h1 {
+    margin: 0 0 8px;
+    font-size: 28px;
+    font-weight: 700;
+}
+
+.create-job-page > p {
+    margin-bottom: 28px;
+    color: #64748b;
+}
+
+/* Form Layout */
+
+.create-job-page form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px;
+}
+
+.create-job-page form label {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    color: #334155;
+    font-size: 14px;
+    font-weight: 600;
+}
+
+.create-job-page form label:nth-child(2),
+.create-job-page form label:nth-child(3) {
+    grid-column: 1 / -1;
+}
+
+/* Inputs */
+
+.create-job-page input,
+.create-job-page textarea,
+.create-job-page select {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 12px 14px;
+    border: 1px solid #cbd5e1;
+    border-radius: 8px;
+    background: #ffffff;
+    color: #1e293b;
+    font: inherit;
+    font-size: 14px;
+    outline: none;
+}
+
+.create-job-page textarea {
+    min-height: 120px;
+    resize: vertical;
+}
+
+.create-job-page input:focus,
+.create-job-page textarea:focus,
+.create-job-page select:focus {
+    border-color: #2563eb;
+    box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12);
+}
+
+/* Submit Button */
+
+.create-job-page form > button {
+    grid-column: 1 / -1;
+    padding: 13px 20px;
+    border: none;
+    border-radius: 8px;
+    background: #2563eb;
+    color: #ffffff;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.create-job-page form > button:hover {
+    background: #1d4ed8;
+}
+
+.create-job-page form > button:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+/* Messages */
+
+.create-job-page .error-message,
+.create-job-page [role="alert"] {
+    padding: 12px;
+    border-radius: 8px;
+    background: #fee2e2;
+    color: #991b1b;
+}
+
+.create-job-page [role="status"] {
+    padding: 12px;
+    border-radius: 8px;
+    background: #dcfce7;
+    color: #166534;
+}
+
+/* Mobile */
+
+@media (max-width: 600px) {
+    .create-job-page {
+        margin: 20px 12px;
+        padding: 22px 16px;
+    }
+
+    .create-job-page form {
+        grid-template-columns: 1fr;
+    }
+
+    .create-job-page form label,
+    .create-job-page form label:nth-child(2),
+    .create-job-page form label:nth-child(3) {
+        grid-column: 1;
+    }
+}

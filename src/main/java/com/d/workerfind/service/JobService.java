@@ -95,6 +95,13 @@ public class JobService {
                 .findByStatusOrderByCreatedAtDesc("PUBLISHED");
     }
 
+    // Return all jobs belonging to a recruiter.
+    @Transactional(readOnly = true)
+    public List<Job> getRecruiterJobs(String recruiterEmail) {
+        return jobRepository
+                .findByRecruiter_EmailOrderByCreatedAtDesc(recruiterEmail);
+    }
+
     // Return one published job.
     @Transactional(readOnly = true)
     public Job getPublishedJobById(Long jobId) {

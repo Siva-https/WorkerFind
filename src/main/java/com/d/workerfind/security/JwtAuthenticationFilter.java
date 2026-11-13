@@ -1,9 +1,9 @@
-
 package com.d.workerfind.security;
 
 import com.d.workerfind.entity.User;
 import com.d.workerfind.repository.UserRepository;
 import com.d.workerfind.service.JwtService;
+import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -138,6 +138,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                     "JWT DEBUG: Authentication successful for "
                             + email);
 
+        } catch (ExpiredJwtException exception) {
+
+            System.err.println(
+                    "JWT DEBUG: Token expired: "
+                            + exception.getMessage());
+
+            SecurityContextHolder.clearContext();
+            rejectToken(response, "Your session time is over. Please log in again.");
+            return;
+
         } catch (JwtException | IllegalArgumentException exception) {
 
             System.err.println(
@@ -155,6 +165,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private void rejectToken(HttpServletResponse response)
             throws IOException {
+        rejectToken(response, "Invalid or expired JWT token");
+    }
+
+    private void rejectToken(HttpServletResponse response, String message)
+            throws IOException {
 
         SecurityContextHolder.clearContext();
 
@@ -169,7 +184,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         response.setCharacterEncoding("UTF-8");
 
         response.getWriter().write(
-                "{\"error\":\"Invalid or expired JWT token\"}"
+                "{\"error\":\"" + message + "\"}"
         );
 
         System.out.println("JWT DEBUG: Request rejected with 401");

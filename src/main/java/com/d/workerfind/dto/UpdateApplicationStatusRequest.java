@@ -12,8 +12,8 @@ public class UpdateApplicationStatusRequest {
 
     @NotBlank(message = "Status is required")
     @Pattern(
-            regexp = "UNDER_REVIEW|SHORTLISTED|REJECTED|HIRED",
-            message = "Status must be UNDER_REVIEW, SHORTLISTED, REJECTED, or HIRED"
+            regexp = "UNDER_REVIEW|SHORTLISTED|INTERVIEW|OFFERED|REJECTED",
+            message = "Status must be UNDER_REVIEW, SHORTLISTED, INTERVIEW, OFFERED, or REJECTED"
     )
     private String status;
 }
