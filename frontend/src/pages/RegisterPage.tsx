@@ -1,4 +1,3 @@
-
 import { useState, type FormEvent } from 'react'
 import { register } from '../api'
 import './LoginPage.css'
@@ -14,6 +13,7 @@ export default function RegisterPage({
     const [email, setEmail] = useState('')
     const [password, setPassword] = useState('')
     const [confirmPassword, setConfirmPassword] = useState('')
+    const [role, setRole] = useState<'CANDIDATE' | 'RECRUITER'>('CANDIDATE')
     const [showPassword, setShowPassword] = useState(false)
     const [error, setError] = useState('')
     const [success, setSuccess] = useState('')
@@ -41,11 +41,11 @@ export default function RegisterPage({
                 fullName: fullName.trim(),
                 email: email.trim(),
                 password,
-                role: 'CANDIDATE',
+                role,
             })
 
             setSuccess(
-                `Account created successfully for ${result.email}. You can now sign in.`,
+                `${role === 'RECRUITER' ? 'Recruiter' : 'Candidate'} account created successfully for ${result.email}. You can now sign in.`,
             )
             setFullName('')
             setEmail('')
@@ -74,8 +74,8 @@ export default function RegisterPage({
                     <span className="login-eyebrow">YOUR NEXT CHAPTER</span>
                     <h1>Your next opportunity starts here.</h1>
                     <p>
-                        Create your account to discover jobs and track
-                        your applications in one place.
+                        Create your account to discover jobs or hire top talent
+                        in one place.
                     </p>
                 </div>
 
@@ -94,10 +94,37 @@ export default function RegisterPage({
                     <div className="login-heading">
                         <span className="login-eyebrow">GET STARTED</span>
                         <h2>Create your account</h2>
-                        <p>Join WorkerFind and take your next career step.</p>
+                        <p>Choose your account type and take your next step.</p>
                     </div>
 
                     <form onSubmit={handleSubmit} className="login-form">
+                        <div className="login-field">
+                            <label>I am registering as a</label>
+                            <div className="role-selector-grid">
+                                <button
+                                    type="button"
+                                    className={`role-selector-btn ${
+                                        role === 'CANDIDATE' ? 'active' : ''
+                                    }`}
+                                    onClick={() => setRole('CANDIDATE')}
+                                >
+                                    <strong>Candidate</strong>
+                                    <span>Find & apply for jobs</span>
+                                </button>
+
+                                <button
+                                    type="button"
+                                    className={`role-selector-btn ${
+                                        role === 'RECRUITER' ? 'active' : ''
+                                    }`}
+                                    onClick={() => setRole('RECRUITER')}
+                                >
+                                    <strong>Recruiter</strong>
+                                    <span>Post jobs & hire talent</span>
+                                </button>
+                            </div>
+                        </div>
+
                         <div className="login-field">
                             <label htmlFor="register-name">Full name</label>
                             <input
@@ -194,7 +221,9 @@ export default function RegisterPage({
                             type="submit"
                             disabled={loading}
                         >
-                            {loading ? 'Creating account...' : 'Create account'}
+                            {loading
+                                ? 'Creating account...'
+                                : `Create ${role === 'RECRUITER' ? 'Recruiter' : 'Candidate'} account`}
                         </button>
                     </form>
 

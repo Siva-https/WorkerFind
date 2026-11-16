@@ -1,4 +1,3 @@
-
 package com.d.workerfind.dto;
 
 import lombok.AllArgsConstructor;
@@ -12,4 +11,5 @@ public class LoginResponse {
     private String tokenType;
     private long expiresIn;
     private String email;
+    private String role;
 }

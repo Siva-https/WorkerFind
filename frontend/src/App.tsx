@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import {
   getJobs,
@@ -15,10 +14,25 @@ import RecruiterDashboardPage from './pages/RecruiterDashboardPage'
 import CreateJobPage from './pages/CreateJobPage'
 import RecruiterApplicantsPage from './pages/RecruiterApplicantsPage'
 
-type CurrentPage = 'home' | 'login' | 'register' | 'profile' | 'applications' | 'recruiter' | 'create-job'| 'recruiter-applicants'
+type CurrentPage =
+    | 'home'
+    | 'login'
+    | 'register'
+    | 'profile'
+    | 'applications'
+    | 'recruiter'
+    | 'create-job'
+    | 'recruiter-applicants'
 
 function App() {
-  const [currentPage, setCurrentPage] = useState<CurrentPage>('home')
+  const [currentPage, setCurrentPage] = useState<CurrentPage>(() => {
+    const savedToken = sessionStorage.getItem('workerfind_token')
+    const savedRole = sessionStorage.getItem('workerfind_role')
+    if (savedToken && savedRole === 'RECRUITER') {
+      return 'recruiter'
+    }
+    return 'home'
+  })
   const [jobs, setJobs] = useState<Job[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -26,6 +40,9 @@ function App() {
   const [searchInput, setSearchInput] = useState('')
   const [loggedInEmail, setLoggedInEmail] = useState(
       () => sessionStorage.getItem('workerfind_email') ?? '',
+  )
+  const [loggedInRole, setLoggedInRole] = useState(
+      () => sessionStorage.getItem('workerfind_role') ?? 'CANDIDATE',
   )
   const [applyingJobId, setApplyingJobId] = useState<number | null>(null)
   const [applicationMessage, setApplicationMessage] = useState('')
@@ -56,17 +73,27 @@ function App() {
     void loadJobs()
   }, [])
 
-  function handleLoginSuccess(token: string, email: string) {
+  function handleLoginSuccess(token: string, email: string, role = 'CANDIDATE') {
+    const normalizedRole = role.toUpperCase()
     sessionStorage.setItem('workerfind_token', token)
     sessionStorage.setItem('workerfind_email', email)
+    sessionStorage.setItem('workerfind_role', normalizedRole)
     setLoggedInEmail(email)
-    setCurrentPage('home')
+    setLoggedInRole(normalizedRole)
+
+    if (normalizedRole === 'RECRUITER') {
+      setCurrentPage('recruiter')
+    } else {
+      setCurrentPage('home')
+    }
   }
 
   function handleLogout() {
     sessionStorage.removeItem('workerfind_token')
     sessionStorage.removeItem('workerfind_email')
+    sessionStorage.removeItem('workerfind_role')
     setLoggedInEmail('')
+    setLoggedInRole('CANDIDATE')
     setCurrentPage('home')
     setApplicationMessage('')
     setApplicationError('')
@@ -139,6 +166,7 @@ function App() {
         />
     )
   }
+
   if (currentPage === 'profile') {
     return (
         <CandidateProfilePage
@@ -146,6 +174,7 @@ function App() {
         />
     )
   }
+
   if (currentPage === 'applications') {
     return (
         <MyApplicationsPage
@@ -153,6 +182,7 @@ function App() {
         />
     )
   }
+
   if (currentPage === 'recruiter') {
     return (
         <RecruiterDashboardPage
@@ -172,6 +202,7 @@ function App() {
         />
     )
   }
+
   if (currentPage === 'create-job') {
     return (
         <CreateJobPage
@@ -187,6 +218,7 @@ function App() {
         />
     )
   }
+
   if (currentPage === 'recruiter-applicants' && selectedApplicantsJob) {
     return (
         <RecruiterApplicantsPage
@@ -213,8 +245,8 @@ function App() {
           >
             <span className="brand-icon">W</span>
             <span className="brand-name">
-                        Worker<span>Find</span>
-                    </span>
+              Worker<span>Find</span>
+            </span>
           </a>
 
           <nav className="nav-links">
@@ -226,27 +258,34 @@ function App() {
           <div className="nav-actions">
             {loggedInEmail ? (
                 <>
-                  <button
-                      type="button"
-                      className="login-button"
-                      onClick={() => setCurrentPage('profile')}
-                  >
-                    My Profile
-                  </button>
-                  <button
-                      type="button"
-                      className="login-button"
-                      onClick={() => setCurrentPage('applications')}
-                  >
-                    My Applications
-                  </button>
-                  <button
-                      type="button"
-                      className="login-button"
-                      onClick={() => setCurrentPage('recruiter')}
-                  >
-                    Recruiter Dashboard
-                  </button>
+                  {loggedInRole === 'CANDIDATE' && (
+                      <>
+                        <button
+                            type="button"
+                            className="login-button"
+                            onClick={() => setCurrentPage('profile')}
+                        >
+                          My Profile
+                        </button>
+                        <button
+                            type="button"
+                            className="login-button"
+                            onClick={() => setCurrentPage('applications')}
+                        >
+                          My Applications
+                        </button>
+                      </>
+                  )}
+
+                  {loggedInRole === 'RECRUITER' && (
+                      <button
+                          type="button"
+                          className="login-button"
+                          onClick={() => setCurrentPage('recruiter')}
+                      >
+                        Recruiter Dashboard
+                      </button>
+                  )}
 
                   <span>{loggedInEmail}</span>
                   <button
@@ -371,23 +410,23 @@ function App() {
                               </p>
                             </div>
                             <span className="published-badge">
-                                                <i /> Published
-                                            </span>
+                              <i /> Published
+                            </span>
                           </div>
 
                           <div className="job-tags">
-                                            <span className="tag tag-blue">
-                                                {job.employmentType.replaceAll(
-                                                    '_',
-                                                    ' ',
-                                                )}
-                                            </span>
+                            <span className="tag tag-blue">
+                              {job.employmentType.replaceAll(
+                                  '_',
+                                  ' ',
+                              )}
+                            </span>
                             <span className="tag tag-purple">
-                                                {job.workplaceType}
-                                            </span>
+                              {job.workplaceType}
+                            </span>
                             <span className="tag tag-green">
-                                                {formatSalary(job)}
-                                            </span>
+                              {formatSalary(job)}
+                            </span>
                           </div>
 
                           <p className="job-description">
@@ -407,22 +446,24 @@ function App() {
                             </p>
                           </div>
 
-                          <div className="job-card-actions">
-                            <button
-                                type="button"
-                                className="outline-button"
-                                disabled={
-                                    applyingJobId === job.id
-                                }
-                                onClick={() =>
-                                    void handleApply(job.id)
-                                }
-                            >
-                              {applyingJobId === job.id
-                                  ? 'Applying...'
-                                  : 'Apply Now'}
-                            </button>
-                          </div>
+                          {(!loggedInEmail || loggedInRole === 'CANDIDATE') && (
+                              <div className="job-card-actions">
+                                <button
+                                    type="button"
+                                    className="outline-button"
+                                    disabled={
+                                        applyingJobId === job.id
+                                    }
+                                    onClick={() =>
+                                        void handleApply(job.id)
+                                    }
+                                >
+                                  {applyingJobId === job.id
+                                      ? 'Applying...'
+                                      : 'Apply Now'}
+                                </button>
+                              </div>
+                          )}
                         </div>
                       </article>
                   ))}

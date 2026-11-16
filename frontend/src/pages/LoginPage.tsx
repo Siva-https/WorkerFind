@@ -4,7 +4,7 @@ import { login } from '../api'
 import './LoginPage.css'
 
 interface LoginPageProps {
-    onLoginSuccess: (token: string, email: string) => void
+    onLoginSuccess: (token: string, email: string, role: string) => void
     onNavigateToRegister: () => void
 }
 
@@ -33,7 +33,7 @@ export default function LoginPage({
             console.log('Token length:', response.accessToken?.length)
             console.log('JWT parts:', response.accessToken?.split('.').length)
 
-            onLoginSuccess(response.accessToken, response.email)
+            onLoginSuccess(response.accessToken, response.email,response.role ?? 'CANDIDATE',)
         } catch (err) {
             setError(
                 err instanceof Error

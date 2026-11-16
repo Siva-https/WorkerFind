@@ -53,6 +53,7 @@ export interface LoginResponse {
     tokenType: string
     expiresIn: number
     email: string
+    role?: string
 }
 
 export async function login(
@@ -81,7 +82,7 @@ export interface RegisterRequest {
     fullName: string
     email: string
     password: string
-    role: 'CANDIDATE'
+    role: 'CANDIDATE' | 'RECRUITER'
 }
 
 export interface RegisterResponse {
@@ -657,4 +658,30 @@ export async function downloadRecruiterCandidateCv(
     }
 
     return response.blob()
+}
+export interface CvAnalysisResult {
+    extractedText: string
+    detectedSkills: string[]
+}
+
+export async function analyzeCandidateCv(): Promise<CvAnalysisResult> {
+    const token = sessionStorage.getItem('workerfind_token')
+
+    const response = await fetch('http://localhost:8080/api/candidate/cv-analyzer/analyze', {
+        method: 'GET',
+        headers: {
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+    })
+
+    if (!response.ok) {
+        const errorData = await response.json().catch(() => null)
+        throw new Error(
+            errorData?.error ||
+            errorData?.message ||
+            'Unable to analyze your CV. Make sure you have uploaded a text-based PDF.',
+        )
+    }
+
+    return response.json()
 }

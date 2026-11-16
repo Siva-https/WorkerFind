@@ -70,12 +70,11 @@ public class AuthService {
 
 
     public LoginResponse login(LoginRequest request) {
-
         String email = request.getEmail()
                 .trim()
                 .toLowerCase(java.util.Locale.ROOT);
 
-        User user = userRepository.findByEmail(email)
+        User user = userRepository.findWithRolesByEmail(email)
                 .orElseThrow(() -> new IllegalArgumentException(
                         "Invalid email or password"));
 
@@ -90,14 +89,20 @@ public class AuthService {
                     "This account is not active");
         }
 
+        String primaryRole = user.getRoles().stream()
+                .map(Role::getName)
+                .filter(name -> "RECRUITER".equalsIgnoreCase(name))
+                .findFirst()
+                .orElse("CANDIDATE");
+
         String token = jwtService.generateToken(user.getEmail());
 
         return new LoginResponse(
                 token,
                 "Bearer",
                 3600,
-                user.getEmail()
+                user.getEmail(),
+                primaryRole
         );
     }
-
 }

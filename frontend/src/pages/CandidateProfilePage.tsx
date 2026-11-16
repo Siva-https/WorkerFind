@@ -1,26 +1,41 @@
-
 import { useEffect, useState } from 'react'
 import './CandidateProfilePage.css'
 import {
     ArrowLeft,
+    BriefcaseBusiness,
+    CheckCircle2,
+    ChevronDown,
+    ChevronUp,
     Download,
     FileText,
     LoaderCircle,
+    Plus,
     Save,
+    Sparkles,
     Upload,
     UserRound,
 } from 'lucide-react'
 import {
+    analyzeCandidateCv,
+    applyForJob,
     downloadCandidateCv,
+    getJobs,
     getMyCandidateProfile,
     updateMyCandidateProfile,
     uploadCandidateCv,
     type CandidateProfile,
     type CandidateProfileRequest,
+    type CvAnalysisResult,
+    type Job,
 } from '../api'
 
 interface Props {
     onBack: () => void
+}
+
+interface MatchedJob {
+    job: Job
+    matchedSkills: string[]
 }
 
 const emptyProfile: CandidateProfileRequest = {
@@ -40,6 +55,12 @@ function CandidateProfilePage({ onBack }: Props) {
     const [saving, setSaving] = useState(false)
     const [uploading, setUploading] = useState(false)
     const [downloading, setDownloading] = useState(false)
+    const [analyzing, setAnalyzing] = useState(false)
+    const [analysisResult, setAnalysisResult] = useState<CvAnalysisResult | null>(null)
+    const [matchedJobs, setMatchedJobs] = useState<MatchedJob[]>([])
+    const [applyingJobId, setApplyingJobId] = useState<number | null>(null)
+    const [appliedJobIds, setAppliedJobIds] = useState<Set<number>>(new Set())
+    const [showExtractedText, setShowExtractedText] = useState(false)
     const [message, setMessage] = useState('')
     const [error, setError] = useState('')
 
@@ -49,9 +70,7 @@ function CandidateProfilePage({ onBack }: Props) {
         async function loadProfile() {
             try {
                 const result = await getMyCandidateProfile()
-
                 if (!active) return
-
                 setProfile(result)
                 setForm({
                     phone: result.phone ?? '',
@@ -111,7 +130,6 @@ function CandidateProfilePage({ onBack }: Props) {
     async function handleUpload(event: React.ChangeEvent<HTMLInputElement>) {
         const file = event.target.files?.[0]
         event.target.value = ''
-
         if (!file) return
 
         setUploading(true)
@@ -121,7 +139,9 @@ function CandidateProfilePage({ onBack }: Props) {
         try {
             const result = await uploadCandidateCv(file)
             setProfile(result)
-            setMessage('Your CV has been uploaded successfully.')
+            setAnalysisResult(null)
+            setMatchedJobs([])
+            setMessage('Your CV has been uploaded successfully. Click "Analyze CV" to extract skills and find matching jobs.')
         } catch (err) {
             setError(
                 err instanceof Error ? err.message : 'Unable to upload your CV.',
@@ -140,14 +160,12 @@ function CandidateProfilePage({ onBack }: Props) {
             const blob = await downloadCandidateCv()
             const url = URL.createObjectURL(blob)
             const link = document.createElement('a')
-
             link.href = url
             link.download = profile?.cvFileName || 'WorkerFind-CV.pdf'
             document.body.appendChild(link)
             link.click()
             link.remove()
             URL.revokeObjectURL(url)
-
             setMessage('Your CV download has started.')
         } catch (err) {
             setError(
@@ -156,6 +174,106 @@ function CandidateProfilePage({ onBack }: Props) {
         } finally {
             setDownloading(false)
         }
+    }
+
+    async function handleAnalyzeCv() {
+        setAnalyzing(true)
+        setError('')
+        setMessage('')
+
+        try {
+            const [result, publishedJobs] = await Promise.all([
+                analyzeCandidateCv(),
+                getJobs(),
+            ])
+
+            setAnalysisResult(result)
+
+            // Match published jobs against detected CV skills
+            const skills = result.detectedSkills || []
+            const matches: MatchedJob[] = publishedJobs
+                .map((job) => {
+                    const searchableText = `${job.title} ${job.description ?? ''} ${job.requirements ?? ''}`.toLowerCase()
+                    const matchedSkills = skills.filter((skill) =>
+                        searchableText.includes(skill.toLowerCase()),
+                    )
+                    return { job, matchedSkills }
+                })
+                .filter((item) => item.matchedSkills.length > 0)
+                .sort((a, b) => b.matchedSkills.length - a.matchedSkills.length)
+
+            setMatchedJobs(matches)
+
+            setMessage(
+                `CV analyzed! Found ${skills.length} skills and ${matches.length} matching ${
+                    matches.length === 1 ? 'job' : 'jobs'
+                }.`,
+            )
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to analyze your CV.',
+            )
+        } finally {
+            setAnalyzing(false)
+        }
+    }
+
+    async function handleApplyForMatchedJob(jobId: number, jobTitle: string) {
+        setError('')
+        setMessage('')
+        setApplyingJobId(jobId)
+
+        try {
+            await applyForJob(jobId)
+            setAppliedJobIds((prev) => new Set(prev).add(jobId))
+            setMessage(`Application submitted successfully for "${jobTitle}"!`)
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to apply for this job.',
+            )
+        } finally {
+            setApplyingJobId(null)
+        }
+    }
+
+    function handleApplyDetectedSkills() {
+        if (!analysisResult || analysisResult.detectedSkills.length === 0) return
+
+        const existingSkills = form.skills
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+
+        const existingLower = new Set(existingSkills.map((s) => s.toLowerCase()))
+
+        const merged = [...existingSkills]
+        for (const skill of analysisResult.detectedSkills) {
+            if (!existingLower.has(skill.toLowerCase())) {
+                merged.push(skill)
+                existingLower.add(skill.toLowerCase())
+            }
+        }
+
+        updateField('skills', merged.join(', '))
+        setMessage('Detected skills added to your Skills field! Click "Save profile" above to save changes.')
+    }
+
+    function formatSalary(job: Job) {
+        if (job.salaryMin == null && job.salaryMax == null) {
+            return 'Salary not specified'
+        }
+        const currency = job.currency === 'INR' ? '₹' : `${job.currency} `
+        if (job.salaryMin == null) {
+            return `Up to ${currency}${job.salaryMax!.toLocaleString('en-IN')}`
+        }
+        if (job.salaryMax == null) {
+            return `From ${currency}${job.salaryMin.toLocaleString('en-IN')}`
+        }
+        return `${currency}${job.salaryMin.toLocaleString('en-IN')} – ${currency}${job.salaryMax.toLocaleString('en-IN')}`
     }
 
     if (loading) {
@@ -301,8 +419,8 @@ function CandidateProfilePage({ onBack }: Props) {
                             <FileText size={22} />
                         </div>
                         <div>
-                            <h2>Resume / CV</h2>
-                            <p>Upload your CV as a PDF, up to 5 MB.</p>
+                            <h2>Resume / CV & Skill Analyzer</h2>
+                            <p>Upload your CV as a PDF (up to 5 MB) to extract skills and find matching jobs.</p>
                         </div>
                     </div>
 
@@ -311,7 +429,7 @@ function CandidateProfilePage({ onBack }: Props) {
                             <div className="profile-cv-icon"><FileText size={23} /></div>
                             <div>
                                 <strong>{profile?.cvFileName || 'No CV uploaded yet'}</strong>
-                                <p>{profile?.cvFileName ? 'PDF document' : 'Choose a PDF to add to your profile.'}</p>
+                                <p>{profile?.cvFileName ? 'PDF document ready for analysis' : 'Choose a PDF to add to your profile.'}</p>
                             </div>
                         </div>
 
@@ -331,20 +449,163 @@ function CandidateProfilePage({ onBack }: Props) {
                             </label>
 
                             {profile?.cvFileName && (
-                                <button
-                                    className="profile-secondary-button"
-                                    type="button"
-                                    disabled={downloading}
-                                    onClick={() => void handleDownload()}
-                                >
-                                    {downloading
-                                        ? <LoaderCircle className="spin" size={17} />
-                                        : <Download size={17} />}
-                                    {downloading ? 'Preparing...' : 'Download CV'}
-                                </button>
+                                <>
+                                    <button
+                                        className="profile-secondary-button"
+                                        type="button"
+                                        disabled={downloading}
+                                        onClick={() => void handleDownload()}
+                                    >
+                                        {downloading
+                                            ? <LoaderCircle className="spin" size={17} />
+                                            : <Download size={17} />}
+                                        {downloading ? 'Preparing...' : 'Download CV'}
+                                    </button>
+
+                                    <button
+                                        className="profile-primary-button"
+                                        type="button"
+                                        disabled={analyzing || uploading}
+                                        onClick={() => void handleAnalyzeCv()}
+                                    >
+                                        {analyzing
+                                            ? <LoaderCircle className="spin" size={17} />
+                                            : <Sparkles size={17} />}
+                                        {analyzing ? 'Analyzing CV...' : 'Analyze CV & Find Jobs'}
+                                    </button>
+                                </>
                             )}
                         </div>
                     </div>
+
+                    {analysisResult && (
+                        <div className="cv-analyzer-results">
+                            <div className="cv-analyzer-header">
+                                <div className="cv-analyzer-title">
+                                    <CheckCircle2 size={19} className="cv-analyzer-check" />
+                                    <h3>
+                                        Detected Skills ({analysisResult.detectedSkills.length})
+                                    </h3>
+                                </div>
+
+                                {analysisResult.detectedSkills.length > 0 && (
+                                    <button
+                                        type="button"
+                                        className="cv-analyzer-sync-btn"
+                                        onClick={handleApplyDetectedSkills}
+                                    >
+                                        <Plus size={15} />
+                                        Add skills to profile
+                                    </button>
+                                )}
+                            </div>
+
+                            {analysisResult.detectedSkills.length > 0 ? (
+                                <div className="cv-skill-badges">
+                                    {analysisResult.detectedSkills.map((skill) => (
+                                        <span key={skill} className="cv-skill-badge">
+                                            {skill}
+                                        </span>
+                                    ))}
+                                </div>
+                            ) : (
+                                <p className="cv-analyzer-empty">
+                                    No matching technical keywords were detected in your PDF.
+                                </p>
+                            )}
+
+                            {/* Recommended Jobs Based on CV Skills */}
+                            <div className="cv-matched-jobs-section">
+                                <div className="cv-analyzer-title" style={{ marginBottom: '14px' }}>
+                                    <BriefcaseBusiness size={19} style={{ color: '#2563eb' }} />
+                                    <h3>
+                                        Recommended Jobs for Your CV ({matchedJobs.length})
+                                    </h3>
+                                </div>
+
+                                {matchedJobs.length === 0 ? (
+                                    <p className="cv-analyzer-empty">
+                                        No published jobs currently match the skills detected in your CV.
+                                    </p>
+                                ) : (
+                                    <div className="cv-matched-jobs-list">
+                                        {matchedJobs.map(({ job, matchedSkills }) => {
+                                            const isApplied = appliedJobIds.has(job.id)
+                                            const isApplying = applyingJobId === job.id
+
+                                            return (
+                                                <article key={job.id} className="cv-matched-job-card">
+                                                    <div className="cv-matched-job-info">
+                                                        <div className="cv-matched-job-top">
+                                                            <h4>{job.title}</h4>
+                                                            <span className="cv-match-score">
+                                                                {matchedSkills.length}{' '}
+                                                                {matchedSkills.length === 1 ? 'skill match' : 'skill matches'}
+                                                            </span>
+                                                        </div>
+
+                                                        <p className="cv-matched-job-meta">
+                                                            {job.location || 'Remote / Flexible'} •{' '}
+                                                            {job.employmentType.replaceAll('_', ' ')} •{' '}
+                                                            {job.workplaceType} • {formatSalary(job)}
+                                                        </p>
+
+                                                        <div className="cv-matched-skill-Row">
+                                                            <span className="cv-matched-label">Matched skills:</span>
+                                                            {matchedSkills.map((skill) => (
+                                                                <span key={skill} className="cv-matched-pill">
+                                                                    {skill}
+                                                                </span>
+                                                            ))}
+                                                        </div>
+                                                    </div>
+
+                                                    <div className="cv-matched-job-actions">
+                                                        <button
+                                                            type="button"
+                                                            className="profile-primary-button"
+                                                            disabled={isApplying || isApplied}
+                                                            onClick={() => void handleApplyForMatchedJob(job.id, job.title)}
+                                                        >
+                                                            {isApplied
+                                                                ? 'Applied ✓'
+                                                                : isApplying
+                                                                    ? 'Applying...'
+                                                                    : 'Apply Now'}
+                                                        </button>
+                                                    </div>
+                                                </article>
+                                            )
+                                        })}
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="cv-extracted-text-section">
+                                <button
+                                    type="button"
+                                    className="cv-text-toggle"
+                                    onClick={() => setShowExtractedText((prev) => !prev)}
+                                >
+                                    {showExtractedText ? (
+                                        <>
+                                            <ChevronUp size={16} /> Hide extracted PDF text
+                                        </>
+                                    ) : (
+                                        <>
+                                            <ChevronDown size={16} /> View extracted PDF text
+                                        </>
+                                    )}
+                                </button>
+
+                                {showExtractedText && (
+                                    <pre className="cv-extracted-text-box">
+                                        {analysisResult.extractedText}
+                                    </pre>
+                                )}
+                            </div>
+                        </div>
+                    )}
                 </section>
             </div>
         </main>
