@@ -1,23 +1,22 @@
-
 package com.d.workerfind.service;
 
 import com.d.workerfind.dto.ApplyJobRequest;
+import com.d.workerfind.dto.ScheduleInterviewRequest;
 import com.d.workerfind.entity.Application;
 import com.d.workerfind.entity.ApplicationStatusHistory;
+import com.d.workerfind.entity.CandidateProfile;
 import com.d.workerfind.entity.Job;
 import com.d.workerfind.entity.User;
-import com.d.workerfind.entity.CandidateProfile;
 import com.d.workerfind.exception.DuplicateApplicationException;
 import com.d.workerfind.repository.ApplicationRepository;
 import com.d.workerfind.repository.ApplicationStatusHistoryRepository;
+import com.d.workerfind.repository.CandidateProfileRepository;
 import com.d.workerfind.repository.JobRepository;
 import com.d.workerfind.repository.UserRepository;
-import com.d.workerfind.repository.CandidateProfileRepository;
 import jakarta.persistence.EntityManager;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.d.workerfind.dto.ScheduleInterviewRequest;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
@@ -39,11 +38,12 @@ public class ApplicationService {
     private final CandidateProfileRepository candidateProfileRepository;
     private final CandidateCvService candidateCvService;
 
+    // Allowed forward status transitions during recruiter review
     private static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
             "APPLIED", Set.of("UNDER_REVIEW", "REJECTED"),
             "UNDER_REVIEW", Set.of("SHORTLISTED", "REJECTED"),
             "SHORTLISTED", Set.of("INTERVIEW", "REJECTED"),
-            "INTERVIEW", Set.of("REJECTED")
+            "INTERVIEW", Set.of("OFFERED", "REJECTED")
     );
 
     public ApplicationService(
@@ -53,8 +53,8 @@ public class ApplicationService {
             UserRepository userRepository,
             EntityManager entityManager,
             OfferLetterService offerLetterService,
-            CandidateProfileRepository candidateProfileRepository
-            , CandidateCvService candidateCvService) {
+            CandidateProfileRepository candidateProfileRepository,
+            CandidateCvService candidateCvService) {
         this.applicationRepository = applicationRepository;
         this.historyRepository = historyRepository;
         this.jobRepository = jobRepository;
@@ -71,10 +71,12 @@ public class ApplicationService {
             String candidateEmail,
             ApplyJobRequest request) {
 
+        // 1. Verify target job exists and is currently published
         Job job = jobRepository.findByIdAndStatus(jobId, "PUBLISHED")
                 .orElseThrow(() ->
                         new NoSuchElementException("Published job not found"));
 
+        // 2. Load candidate and ensure they hold the CANDIDATE role
         User candidate = userRepository
                 .findWithRolesByEmail(candidateEmail)
                 .orElseThrow(() ->
@@ -85,17 +87,41 @@ public class ApplicationService {
                     "Only candidates can apply for jobs");
         }
 
+        // 3. Enforce 100% profile completeness (8 required items + CV storage path)
+        CandidateProfile profile = candidateProfileRepository
+                .findByUserId(candidate.getId())
+                .orElseThrow(() -> new IllegalStateException(
+                        "Please complete your candidate profile (100%) and upload your CV before applying for jobs."));
+
+        if (isBlank(profile.getDesiredJobTitle())
+                || isBlank(profile.getLocation())
+                || isBlank(profile.getPhone())
+                || isBlank(profile.getProfessionalSummary())
+                || isBlank(profile.getSkills())
+                || isBlank(profile.getEducation())
+                || isBlank(profile.getExperience())
+                || isBlank(profile.getCvFileName())
+                || isBlank(profile.getCvStoragePath())) {
+            throw new IllegalStateException(
+                    "Please complete your profile (100%) including all details and your CV before applying for a job.");
+        }
+
+        // 4. Prevent duplicate applications to the same job
         if (applicationRepository.existsByJob_IdAndCandidate_Id(
                 jobId, candidate.getId())) {
             throw new DuplicateApplicationException(
                     "You have already applied for this job");
         }
 
+        // 5. Create application with optional cover letter from request body
         Application application = new Application();
         application.setJob(job);
         application.setCandidate(candidate);
+        String coverLetter = (request == null || request.getCoverLetter() == null)
+                ? null
+                : request.getCoverLetter().trim();
         application.setCoverLetter(
-                request == null ? null : request.getCoverLetter());
+                (coverLetter == null || coverLetter.isEmpty()) ? null : coverLetter);
         application.setStatus("APPLIED");
 
         Application saved = applicationRepository.saveAndFlush(application);
@@ -153,6 +179,7 @@ public class ApplicationService {
                 .orElseThrow(() ->
                         new NoSuchElementException("Application not found"));
 
+        // Verify recruiter owns the job posting
         if (!application.getJob().getRecruiter().getEmail()
                 .equals(recruiterEmail)) {
             throw new AccessDeniedException(
@@ -174,9 +201,9 @@ public class ApplicationService {
         }
 
         newStatus = newStatus.trim().toUpperCase();
-
         String currentStatus = application.getStatus();
 
+        // Enforce state machine transition rules
         Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(
                 currentStatus, Set.of());
 
@@ -187,8 +214,16 @@ public class ApplicationService {
         }
 
         application.setStatus(newStatus);
+        application.setStatus(newStatus);
+
+        // Initialize offer date and PENDING status when recruiter sends an offer after interview
+        if ("OFFERED".equals(newStatus)) {
+            application.setOfferDate(OffsetDateTime.now());
+            application.setOfferStatus("PENDING");
+        }
 
         Application saved = applicationRepository.save(application);
+
 
         recordStatusChange(
                 saved,
@@ -228,13 +263,13 @@ public class ApplicationService {
 
         String currentStatus = application.getStatus();
 
+        // Only fresh APPLIED applications can be withdrawn
         if (!"APPLIED".equals(currentStatus)) {
             throw new IllegalStateException(
                     "Only applications with APPLIED status can be withdrawn");
         }
 
         application.setStatus("WITHDRAWN");
-
         Application saved = applicationRepository.save(application);
 
         recordStatusChange(
@@ -248,6 +283,56 @@ public class ApplicationService {
         return saved;
     }
 
+    // Allows candidate to toggle Yes (ACCEPTED) or No (DECLINED) on an OFFERED application
+    @Transactional
+    public Application respondToOffer(
+            Long applicationId,
+            String candidateEmail,
+            boolean accepted) {
+
+        User candidate = userRepository
+                .findWithRolesByEmail(candidateEmail)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Candidate not found"));
+
+        if (!hasRole(candidate, "CANDIDATE")) {
+            throw new AccessDeniedException(
+                    "Only candidates can respond to offers");
+        }
+
+        Application application = applicationRepository
+                .findByIdWithJobAndCandidate(applicationId)
+                .orElseThrow(() ->
+                        new NoSuchElementException("Application not found"));
+
+        if (!application.getCandidate().getId().equals(candidate.getId())) {
+            throw new AccessDeniedException(
+                    "You cannot respond to another candidate's offer");
+        }
+
+        if (!"OFFERED".equals(application.getStatus())) {
+            throw new IllegalStateException(
+                    "Offer response is only available when application status is OFFERED");
+        }
+
+        String decision = accepted ? "ACCEPTED" : "DECLINED";
+        application.setOfferStatus(decision);
+
+        Application saved = applicationRepository.save(application);
+
+        recordStatusChange(
+                saved,
+                "OFFERED",
+                "OFFERED",
+                candidate,
+                accepted
+                        ? "Candidate selected YES (Accepted offer)"
+                        : "Candidate selected NO (Declined offer)"
+        );
+
+        return saved;
+    }
+
     private void recordStatusChange(
             Application application,
             String oldStatus,
@@ -256,7 +341,6 @@ public class ApplicationService {
             String remarks) {
 
         ApplicationStatusHistory history = new ApplicationStatusHistory();
-
         history.setApplication(application);
         history.setOldStatus(oldStatus);
         history.setNewStatus(newStatus);
@@ -270,6 +354,11 @@ public class ApplicationService {
         return user.getRoles().stream()
                 .anyMatch(role -> roleName.equals(role.getName()));
     }
+
+    private boolean isBlank(String value) {
+        return value == null || value.trim().isEmpty();
+    }
+
     @Transactional(readOnly = true)
     public List<ApplicationStatusHistory> getApplicationHistory(
             Long applicationId,
@@ -282,7 +371,6 @@ public class ApplicationService {
 
         boolean isCandidate = application.getCandidate().getEmail()
                 .equals(userEmail);
-
         boolean isRecruiter = application.getJob().getRecruiter()
                 .getEmail().equals(userEmail);
 
@@ -306,7 +394,6 @@ public class ApplicationService {
                 .orElseThrow(() ->
                         new NoSuchElementException("Application not found"));
 
-        // Verify recruiter owns the job
         if (!application.getJob().getRecruiter().getEmail()
                 .equals(recruiterEmail)) {
             throw new AccessDeniedException(
@@ -323,13 +410,11 @@ public class ApplicationService {
                     "Only recruiters can schedule interviews");
         }
 
-        // Only shortlisted applications can be scheduled
         if (!"SHORTLISTED".equals(application.getStatus())) {
             throw new IllegalStateException(
                     "Only shortlisted applications can be scheduled for interview");
         }
 
-        // Prevent multiple interviews
         if (application.getInterviewDate() != null) {
             throw new IllegalStateException(
                     "An interview has already been scheduled");
@@ -353,7 +438,6 @@ public class ApplicationService {
                     "Interview location is required for in-person interviews");
         }
 
-        // Save interview details
         application.setInterviewDate(request.getInterviewDate());
         application.setInterviewType(interviewType);
         application.setMeetingLink(request.getMeetingLink());
@@ -361,13 +445,11 @@ public class ApplicationService {
         application.setInterviewInstructions(request.getInterviewInstructions());
         application.setInterviewStatus("SCHEDULED");
 
-        // Update application status
         String oldStatus = application.getStatus();
         application.setStatus("INTERVIEW");
 
         Application saved = applicationRepository.save(application);
 
-        // Record status history
         recordStatusChange(
                 saved,
                 oldStatus,
@@ -378,6 +460,7 @@ public class ApplicationService {
 
         return saved;
     }
+
     @Transactional
     public Application issueOffer(
             Long applicationId,
@@ -389,7 +472,6 @@ public class ApplicationService {
                 .orElseThrow(() ->
                         new NoSuchElementException("Application not found"));
 
-        // Verify recruiter owns the job
         if (!application.getJob().getRecruiter().getEmail()
                 .equals(recruiterEmail)) {
             throw new AccessDeniedException(
@@ -406,13 +488,11 @@ public class ApplicationService {
                     "Only recruiters can issue offers");
         }
 
-        // Only interviewed candidates can receive offers
         if (!"INTERVIEW".equals(application.getStatus())) {
             throw new IllegalStateException(
                     "Offers can only be issued to interviewed candidates");
         }
 
-        // Store and validate the offer PDF
         OfferLetterService.StoredOffer storedOffer =
                 offerLetterService.store(file);
 
@@ -437,17 +517,16 @@ public class ApplicationService {
             return saved;
 
         } catch (RuntimeException exception) {
-
             try {
                 offerLetterService.deleteStoredOffer(
                         storedOffer.storagePath());
             } catch (IOException cleanupException) {
                 exception.addSuppressed(cleanupException);
             }
-
             throw exception;
         }
     }
+
     @Transactional(readOnly = true)
     public DownloadableOffer downloadOffer(
             Long applicationId,
@@ -458,7 +537,6 @@ public class ApplicationService {
                 .orElseThrow(() ->
                         new NoSuchElementException("Application not found"));
 
-        // Verify candidate owns this application
         if (!application.getCandidate().getEmail()
                 .equals(candidateEmail)) {
             throw new AccessDeniedException(
@@ -486,25 +564,23 @@ public class ApplicationService {
             String fileName,
             String contentType
     ) {}
+
     @Transactional(readOnly = true)
     public DownloadableCv downloadCandidateCv(
             Long applicationId,
             String recruiterEmail) throws IOException {
 
-        // Find application
         Application application = applicationRepository
                 .findByIdWithJobAndCandidate(applicationId)
                 .orElseThrow(() ->
                         new NoSuchElementException("Application not found"));
 
-        // Verify recruiter owns this job
         if (!application.getJob().getRecruiter().getEmail()
                 .equalsIgnoreCase(recruiterEmail)) {
             throw new AccessDeniedException(
                     "You cannot download CVs for another recruiter's applications");
         }
 
-        // Verify recruiter role
         User recruiter = userRepository
                 .findWithRolesByEmail(recruiterEmail)
                 .orElseThrow(() ->
@@ -515,21 +591,18 @@ public class ApplicationService {
                     "Only recruiters can download candidate CVs");
         }
 
-        // Find candidate profile
         CandidateProfile profile = candidateProfileRepository
                 .findByUserId(application.getCandidate().getId())
                 .orElseThrow(() ->
                         new NoSuchElementException(
                                 "Candidate profile not found"));
 
-        // Verify CV exists
         if (profile.getCvStoragePath() == null
                 || profile.getCvStoragePath().isBlank()) {
             throw new NoSuchElementException(
                     "Candidate has not uploaded a CV");
         }
 
-        // Get securely validated CV path
         var path = candidateCvService.getStoredCvPath(
                 profile.getCvStoragePath());
 

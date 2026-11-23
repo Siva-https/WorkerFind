@@ -441,3 +441,104 @@
 .candidate-interview-details a:hover {
     background: #1d4ed8;
 }
+/* Withdraw Confirmation Popup Modal */
+.withdraw-modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: grid;
+    place-items: center;
+    padding: 20px;
+    background: rgba(15, 23, 42, 0.45);
+    backdrop-filter: blur(4px);
+    animation: withdrawFadeIn 150ms ease;
+}
+
+.withdraw-modal-card {
+    width: 100%;
+    max-width: 420px;
+    padding: 26px 24px;
+    border: 1px solid #e2e8f0;
+    border-radius: 16px;
+    background: #ffffff;
+    box-shadow: 0 20px 40px rgba(15, 23, 42, 0.18);
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.withdraw-modal-icon {
+    display: grid;
+    place-items: center;
+    width: 46px;
+    height: 46px;
+    border-radius: 12px;
+    background: #fef2f2;
+    color: #dc2626;
+}
+
+.withdraw-modal-card h3 {
+    margin: 4px 0 0;
+    font-size: 19px;
+    color: #0f172a;
+}
+
+.withdraw-modal-card p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.6;
+    color: #475569;
+}
+
+.withdraw-modal-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 10px;
+    margin-top: 10px;
+    flex-wrap: wrap;
+}
+
+.withdraw-modal-cancel {
+    padding: 9px 16px;
+    border: 1px solid #cbd5e1;
+    border-radius: 9px;
+    background: #ffffff;
+    color: #334155;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+}
+
+.withdraw-modal-cancel:hover:not(:disabled) {
+    background: #f8fafc;
+}
+
+.withdraw-modal-confirm {
+    padding: 9px 16px;
+    border: 0;
+    border-radius: 9px;
+    background: #dc2626;
+    color: #ffffff;
+    font-size: 13.5px;
+    font-weight: 650;
+    cursor: pointer;
+}
+
+.withdraw-modal-confirm:hover:not(:disabled) {
+    background: #b91c1c;
+}
+
+.withdraw-modal-cancel:disabled,
+.withdraw-modal-confirm:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+}
+
+@keyframes withdrawFadeIn {
+    from {
+        opacity: 0;
+    }
+    to {
+        opacity: 1;
+    }
+}

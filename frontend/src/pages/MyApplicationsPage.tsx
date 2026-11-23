@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import {
     ArrowLeft,
@@ -12,10 +11,12 @@ import {
     XCircle,
     Video,
     MapPin,
+    AlertTriangle,
 } from 'lucide-react'
 
 import {
     getMyApplications,
+    respondToOffer,
     withdrawApplication,
     type JobApplicationResponse,
 } from '../api'
@@ -147,6 +148,11 @@ function MyApplicationsPage({ onBack }: Props) {
     const [applications, setApplications] = useState<JobApplicationResponse[]>([])
     const [loading, setLoading] = useState(true)
     const [error, setError] = useState('')
+    // Tracks which application's Yes/No offer button is currently saving
+    const [respondingOfferId, setRespondingOfferId] = useState<number | null>(null)
+    // Stores the application pending withdrawal confirmation inside the custom popup
+    const [withdrawTarget, setWithdrawTarget] = useState<JobApplicationResponse | null>(null)
+    const [withdrawing, setWithdrawing] = useState(false)
 
     async function loadApplications() {
         setLoading(true)
@@ -166,15 +172,40 @@ function MyApplicationsPage({ onBack }: Props) {
         }
     }
 
-    async function handleWithdraw(applicationId: number) {
-        const confirmed = window.confirm(
-            'Are you sure you want to withdraw this application?',
-        )
+    // Confirms withdrawal from the custom popup modal
+    async function handleConfirmWithdraw() {
+        if (!withdrawTarget) return
 
-        if (!confirmed) return
+        setWithdrawing(true)
+        try {
+            const updatedApplication = await withdrawApplication(withdrawTarget.id)
+
+            setApplications(previous =>
+                previous.map(application =>
+                    application.id === withdrawTarget.id
+                        ? updatedApplication
+                        : application,
+                ),
+            )
+            setWithdrawTarget(null)
+        } catch (err) {
+            setError(
+                err instanceof Error
+                    ? err.message
+                    : 'Unable to withdraw application.',
+            )
+            setWithdrawTarget(null)
+        } finally {
+            setWithdrawing(false)
+        }
+    }
+
+    // Saves the candidate's Yes (true) or No (false) decision on an offered job
+    async function handleOfferDecision(applicationId: number, accepted: boolean) {
+        setRespondingOfferId(applicationId)
 
         try {
-            const updatedApplication = await withdrawApplication(applicationId)
+            const updatedApplication = await respondToOffer(applicationId, accepted)
 
             setApplications(previous =>
                 previous.map(application =>
@@ -187,13 +218,39 @@ function MyApplicationsPage({ onBack }: Props) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : 'Unable to withdraw application.',
+                    : 'Unable to update offer decision.',
             )
+        } finally {
+            setRespondingOfferId(null)
         }
     }
 
     useEffect(() => {
-        void loadApplications()
+        let active = true
+
+        async function fetchInitialApplications() {
+            try {
+                const result = await getMyApplications()
+                if (!active) return
+                setApplications(result)
+                setError('')
+            } catch (err) {
+                if (!active) return
+                setError(
+                    err instanceof Error
+                        ? err.message
+                        : 'Unable to load your applications.',
+                )
+            } finally {
+                if (active) setLoading(false)
+            }
+        }
+
+        void fetchInitialApplications()
+
+        return () => {
+            active = false
+        }
     }, [])
 
     return (
@@ -423,13 +480,94 @@ function MyApplicationsPage({ onBack }: Props) {
                                         </section>
                                     )}
 
-                                    {application.offerStatus && (
-                                        <section>
+                                    {(application.status.toUpperCase() === 'OFFERED' || application.offerStatus) && (
+                                        <section className="candidate-interview-details">
                                             <h4>Offer Details</h4>
 
                                             <p>
-                                                Offer Status: {application.offerStatus}
+                                                Offer Status:{' '}
+                                                <strong>
+                                                    {application.offerStatus === 'ACCEPTED'
+                                                        ? 'Accepted (Yes)'
+                                                        : application.offerStatus === 'DECLINED'
+                                                            ? 'Declined (No)'
+                                                            : application.offerStatus || 'PENDING'}
+                                                </strong>
                                             </p>
+
+                                            {application.status.toUpperCase() === 'OFFERED' && (
+                                                <div
+                                                    style={{
+                                                        display: 'flex',
+                                                        alignItems: 'center',
+                                                        gap: '10px',
+                                                        marginTop: '8px',
+                                                        flexWrap: 'wrap',
+                                                    }}
+                                                >
+                                                    <span>Accept Offer?</span>
+
+                                                    <div
+                                                        role="group"
+                                                        aria-label="Offer decision toggle"
+                                                        style={{
+                                                            display: 'inline-flex',
+                                                            borderRadius: '8px',
+                                                            overflow: 'hidden',
+                                                            border: '1px solid #cbd5e1',
+                                                        }}
+                                                    >
+                                                        <button
+                                                            type="button"
+                                                            disabled={respondingOfferId === application.id}
+                                                            onClick={() =>
+                                                                void handleOfferDecision(application.id, true)
+                                                            }
+                                                            style={{
+                                                                padding: '6px 16px',
+                                                                border: 'none',
+                                                                fontWeight: 600,
+                                                                cursor: 'pointer',
+                                                                background:
+                                                                    application.offerStatus === 'ACCEPTED'
+                                                                        ? '#059669'
+                                                                        : '#ffffff',
+                                                                color:
+                                                                    application.offerStatus === 'ACCEPTED'
+                                                                        ? '#ffffff'
+                                                                        : '#334155',
+                                                            }}
+                                                        >
+                                                            Yes
+                                                        </button>
+
+                                                        <button
+                                                            type="button"
+                                                            disabled={respondingOfferId === application.id}
+                                                            onClick={() =>
+                                                                void handleOfferDecision(application.id, false)
+                                                            }
+                                                            style={{
+                                                                padding: '6px 16px',
+                                                                border: 'none',
+                                                                borderLeft: '1px solid #cbd5e1',
+                                                                fontWeight: 600,
+                                                                cursor: 'pointer',
+                                                                background:
+                                                                    application.offerStatus === 'DECLINED'
+                                                                        ? '#dc2626'
+                                                                        : '#ffffff',
+                                                                color:
+                                                                    application.offerStatus === 'DECLINED'
+                                                                        ? '#ffffff'
+                                                                        : '#334155',
+                                                            }}
+                                                        >
+                                                            No
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            )}
                                         </section>
                                     )}
 
@@ -444,9 +582,7 @@ function MyApplicationsPage({ onBack }: Props) {
                                         <button
                                             className="applications-withdraw-button"
                                             type="button"
-                                            onClick={() =>
-                                                void handleWithdraw(application.id)
-                                            }
+                                            onClick={() => setWithdrawTarget(application)}
                                         >
                                             Withdraw Application
                                         </button>
@@ -458,6 +594,56 @@ function MyApplicationsPage({ onBack }: Props) {
                     </section>
                 )}
             </div>
+
+            {/* Custom Withdraw Confirmation Popup Modal */}
+            {withdrawTarget && (
+                <div
+                    className="withdraw-modal-backdrop"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="withdraw-modal-title"
+                    onClick={() => {
+                        if (!withdrawing) setWithdrawTarget(null)
+                    }}
+                >
+                    <div
+                        className="withdraw-modal-card"
+                        onClick={event => event.stopPropagation()}
+                    >
+                        <div className="withdraw-modal-icon">
+                            <AlertTriangle size={24} />
+                        </div>
+
+                        <h3 id="withdraw-modal-title">Withdraw Application?</h3>
+
+                        <p>
+                            Are you sure you want to withdraw your application for{' '}
+                            <strong>{withdrawTarget.jobTitle}</strong> (Application #
+                            {withdrawTarget.id})? This action cannot be undone.
+                        </p>
+
+                        <div className="withdraw-modal-actions">
+                            <button
+                                type="button"
+                                className="withdraw-modal-cancel"
+                                disabled={withdrawing}
+                                onClick={() => setWithdrawTarget(null)}
+                            >
+                                Keep Application
+                            </button>
+
+                            <button
+                                type="button"
+                                className="withdraw-modal-confirm"
+                                disabled={withdrawing}
+                                onClick={() => void handleConfirmWithdraw()}
+                            >
+                                {withdrawing ? 'Withdrawing...' : 'Yes, Withdraw'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
         </main>
     )
 }
