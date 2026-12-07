@@ -44,4 +44,5 @@ jobs:
           DB_URL: jdbc:postgresql://localhost:5432/workerfind_db
           SPRING_DATASOURCE_USERNAME: postgres
           SPRING_DATASOURCE_PASSWORD: postgres
+          JWT_SECRET: ci-test-secret-key-123456789012345678901234567890
         run: ./mvnw -B clean verify
