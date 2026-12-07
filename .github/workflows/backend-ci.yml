@@ -9,6 +9,10 @@ on:
     branches:
       - main
 
+permissions:
+  contents: read
+  packages: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -46,3 +50,47 @@ jobs:
           SPRING_DATASOURCE_PASSWORD: postgres
           JWT_SECRET: V29ya2VyRmluZC1DSV9URVNUX1NFQ1JFVF8yMDI2XzEyMDc=
         run: ./mvnw -B clean verify
+
+      - name: Set up Node.js
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build frontend
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push backend image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGE_OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/$IMAGE_OWNER/workerfind-backend"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          docker build -t "$IMAGE:latest" -t "$IMAGE:$SHORT_SHA" .
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$SHORT_SHA"
+
+      - name: Build and push frontend image
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          IMAGE_OWNER=$(echo "$GITHUB_REPOSITORY_OWNER" | tr '[:upper:]' '[:lower:]')
+          IMAGE="ghcr.io/$IMAGE_OWNER/workerfind-frontend"
+          SHORT_SHA="${GITHUB_SHA::7}"
+
+          docker build -t "$IMAGE:latest" -t "$IMAGE:$SHORT_SHA" frontend
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$SHORT_SHA"
