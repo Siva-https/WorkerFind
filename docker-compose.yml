@@ -1,0 +1,46 @@
+services:
+
+  postgres:
+    image: postgres:18
+    container_name: postgres
+    env_file:
+      - .env
+    ports:
+      - "5432:5432"
+    volumes:
+      - workerfind-postgres-data:/var/lib/postgresql
+    networks:
+      - workerfind-network
+    restart: unless-stopped
+
+  backend:
+    image: workerfind-backend:v1
+    container_name: workerfind-backend
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    depends_on:
+      - postgres
+    networks:
+      - workerfind-network
+    restart: unless-stopped
+
+  frontend:
+    image: workerfind-frontend:v3
+    container_name: workerfind-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    networks:
+      - workerfind-network
+    restart: unless-stopped
+
+volumes:
+  workerfind-postgres-data:
+    external: true
+
+networks:
+  workerfind-network:
+    external: true

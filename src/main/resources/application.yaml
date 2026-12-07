@@ -1,13 +1,12 @@
-
 spring:
   application:
     name: workerfind
 
+
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5432/workerfind_db}
-    username: postgres
-    password: Siva@2002
-    driver-class-name: org.postgresql.Driver
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
   jpa:
     open-in-view: false
     hibernate:

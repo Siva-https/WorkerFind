@@ -38,3 +38,4 @@ build/
 !.env.example
 application-local.yaml
 application-local.yml
+uploads/
